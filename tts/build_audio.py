@@ -9,15 +9,15 @@ cfg = SynthesisConfig(length_scale=1.1)
 units = json.loads((HERE / "items.json").read_text())
 spr = {}
 for u in units:
-    parts, t, sr = [], 0.0, 22050
+    parts, t, sr = [np.zeros(22050, dtype=np.int16)], 1.0, 22050  # 1 s lead-in so playback can start early
     for it in u["items"]:
         text = it["da"] if re.search(r"[.!?]$", it["da"]) else it["da"] + "."
         chunks = list(voice.synthesize(text, syn_config=cfg))
         a = np.concatenate([c.audio_int16_array for c in chunks]); sr = chunks[0].sample_rate
         d = len(a) / sr
         spr[it["id"]] = [round(t, 2), round(d + 0.15, 2)]
-        gap = np.zeros(int(sr * 0.7), dtype=np.int16)
-        parts += [a, gap]; t += d + 0.7
+        gap = np.zeros(int(sr * 1.2), dtype=np.int16)
+        parts += [a, gap]; t += d + 1.2
     wav = HERE / f"{u['id']}.wav"
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(np.concatenate(parts).tobytes())
@@ -27,13 +27,13 @@ for u in units:
 words = sorted({w.lower() for u in units for it in u["items"] if it["k"] == "s" for w in re.sub(r"[.,!?]", "", it["da"]).split(" ") if w})
 tok = {}
 for f, i in enumerate(range(0, len(words), 120)):
-    parts, t, sr = [], 0.0, 22050
+    parts, t, sr = [np.zeros(22050, dtype=np.int16)], 1.0, 22050  # 1 s lead-in so playback can start early
     for w in words[i:i + 120]:
         chunks = list(voice.synthesize(w + ".", syn_config=cfg))
         a = np.concatenate([c.audio_int16_array for c in chunks]); sr = chunks[0].sample_rate
         d = len(a) / sr
         tok[w] = [f, round(t, 2), round(d + 0.1, 2)]
-        parts += [a, np.zeros(int(sr * 0.7), dtype=np.int16)]; t += d + 0.7
+        parts += [a, np.zeros(int(sr * 1.2), dtype=np.int16)]; t += d + 1.2
     wav = HERE / f"_w{f}.wav"
     with wave.open(str(wav), "wb") as w_:
         w_.setnchannels(1); w_.setsampwidth(2); w_.setframerate(sr); w_.writeframes(np.concatenate(parts).tobytes())
