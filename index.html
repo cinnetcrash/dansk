@@ -584,18 +584,10 @@ document.addEventListener("keydown",e=>{if(e.key!=="Enter"||view!=="session")ret
   if(ses.state||ses.q[ses.i].t==="intro"){e.preventDefault();next()}
   else if(e.target.id==="ans"){e.preventDefault();check()}});
 render();
-/* ---------- Offline: service worker + download every unit's audio once ---------- */
-const OFF_CACHE="dansk-v1";let offState="",offN=0;
-function offText(){return offState==="done"?`Hazır. ${offN}/${UNITS.length} ünitenin sesi telefona indirildi; uygulama internetsiz açılır.`:offState==="fail"?`${offN}/${UNITS.length} ünitenin sesi indirildi. Kalanı için internete bağlıyken uygulamayı yeniden aç.`:`Sesler indiriliyor: ${offN}/${UNITS.length}`}
-function offShow(){const el=document.getElementById("offs");if(el)el.textContent=offText()}
-if("serviceWorker" in navigator&&"caches" in window&&(location.protocol==="https:"||location.hostname==="localhost")){
-  offState="loading";
-  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>caches.open(OFF_CACHE)).then(async c=>{
-    for(const u of UNITS){const url=new URL("audio/"+u.id+".mp3",location.href).href;
-      try{if(!(await c.match(url)))await c.add(url);offN++}catch(e){}
-      offShow()}
-    offState=offN===UNITS.length?"done":"fail";offShow()
-  }).catch(()=>{offState=""})}
+/* Offline mode was removed (audio misbehaved on phones). Clean up what the old version left on the device. */
+const offState="";function offText(){return ""}
+try{if("serviceWorker" in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
+  if("caches" in window)caches.keys().then(ks=>ks.filter(k=>k.startsWith("dansk-")).forEach(k=>caches.delete(k))).catch(()=>{})}catch(e){}
 </script>
 </body>
 </html>
