@@ -371,11 +371,11 @@ if(hasTTS){pickVoice();try{speechSynthesis.addEventListener("voiceschanged",()=>
 function tts(text){if(!hasTTS)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="da-DK";if(voice)u.voice=voice;u.rate=S.rate;speechSynthesis.speak(u)}catch(e){}}
 /* Recorded Danish audio: one mp3 per unit, SPR[id]=[start,duration] in seconds. Falls back to the phone's own voice. */
 const AUD={};let curA=null,endAt=0,audioOK=true;
-function speak(it){const seg=SPR[it.id];if(!seg||!audioOK)return tts(it.da);
+function speak(it){const seg=SPR[it.id];if(!seg)return tts(it.da);
   try{let a=AUD[it.u.id];
     if(!a){a=AUD[it.u.id]=new Audio("audio/"+it.u.id+".mp3");a.preload="auto";
       a.addEventListener("timeupdate",()=>{if(curA===a&&a.currentTime>=endAt)a.pause()});
-      a.addEventListener("error",()=>{audioOK=false})}
+      a.addEventListener("error",()=>{audioOK=false;delete AUD[it.u.id]})}
     if(curA&&curA!==a)curA.pause();curA=a;
     const go=()=>{if(curA!==a)return;endAt=seg[0]+seg[1]+0.08;a.currentTime=seg[0];a.playbackRate=S.rate/0.9;const p=a.play();if(p)p.catch(()=>tts(it.da))};
     if(a.readyState>=1)go();else{a.addEventListener("loadedmetadata",go,{once:true});a.addEventListener("error",()=>tts(it.da),{once:true});a.load()}
@@ -481,6 +481,7 @@ function vSettings(){let code="";try{code=btoa(unescape(encodeURIComponent(JSON.
   if(flash)h+=`<div class="note" role="status">${esc(flash)}</div>`;
   if(!canSave)h+=`<div class="warn">Bu tarayıcı ilerlemeyi kaydetmeye izin vermiyor. Sayfa kapanınca ilerleme silinir; aşağıdaki yedek kodunu saklayabilirsin.</div>`;
   if(!audioOK)h+=`<div class="warn">Ses kayıtları yüklenemedi; telefonun kendi sesi kullanılıyor. İnternet bağlantısını kontrol et.</div>`;
+  if(offState)h+=`<div class="card"><div class="eyebrow">Çevrimdışı kullanım</div><div class="sub" id="offs">${offText()}</div></div>`;
   h+=`<div class="card"><label for="goal">Günlük hedef</label><select id="goal">${[10,20,40,60].map(g=>`<option value="${g}" ${S.goal===g?"selected":""}>${g} puan${g===10?" (rahat)":g===20?" (normal)":g===40?" (hızlı)":" (yoğun)"}</option>`).join("")}</select>
   <label for="rate">Konuşma hızı: <span id="ratev">${S.rate.toFixed(2)}</span></label><input type="range" id="rate" min="0.5" max="1.1" step="0.05" value="${S.rate}">
   <button class="btn ghost small" data-a="test">Sesi dene: "Hej, hvordan går det?"</button></div>`;
@@ -583,6 +584,18 @@ document.addEventListener("keydown",e=>{if(e.key!=="Enter"||view!=="session")ret
   if(ses.state||ses.q[ses.i].t==="intro"){e.preventDefault();next()}
   else if(e.target.id==="ans"){e.preventDefault();check()}});
 render();
+/* ---------- Offline: service worker + download every unit's audio once ---------- */
+const OFF_CACHE="dansk-v1";let offState="",offN=0;
+function offText(){return offState==="done"?`Hazır. ${offN}/${UNITS.length} ünitenin sesi telefona indirildi; uygulama internetsiz açılır.`:offState==="fail"?`${offN}/${UNITS.length} ünitenin sesi indirildi. Kalanı için internete bağlıyken uygulamayı yeniden aç.`:`Sesler indiriliyor: ${offN}/${UNITS.length}`}
+function offShow(){const el=document.getElementById("offs");if(el)el.textContent=offText()}
+if("serviceWorker" in navigator&&"caches" in window&&(location.protocol==="https:"||location.hostname==="localhost")){
+  offState="loading";
+  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>caches.open(OFF_CACHE)).then(async c=>{
+    for(const u of UNITS){const url=new URL("audio/"+u.id+".mp3",location.href).href;
+      try{if(!(await c.match(url)))await c.add(url);offN++}catch(e){}
+      offShow()}
+    offState=offN===UNITS.length?"done":"fail";offShow()
+  }).catch(()=>{offState=""})}
 </script>
 </body>
 </html>
