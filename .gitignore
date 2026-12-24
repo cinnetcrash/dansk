@@ -1,0 +1,3 @@
+tts/*.onnx
+tts/*.onnx.json
+tts/dump.js
