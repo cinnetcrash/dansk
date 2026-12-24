@@ -23,6 +23,23 @@ for u in units:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(np.concatenate(parts).tobytes())
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-ac", "1", "-b:a", "48k", str(OUT / f"{u['id']}.mp3")], check=True)
     wav.unlink(); print(u["id"], round(t, 1), "s", file=sys.stderr)
+# Per-word recordings for slow, word-by-word reading of sentences: 120 words per file (_w0.mp3, _w1.mp3, ...).
+words = sorted({w.lower() for u in units for it in u["items"] if it["k"] == "s" for w in re.sub(r"[.,!?]", "", it["da"]).split(" ") if w})
+tok = {}
+for f, i in enumerate(range(0, len(words), 120)):
+    parts, t, sr = [], 0.0, 22050
+    for w in words[i:i + 120]:
+        chunks = list(voice.synthesize(w + ".", syn_config=cfg))
+        a = np.concatenate([c.audio_int16_array for c in chunks]); sr = chunks[0].sample_rate
+        d = len(a) / sr
+        tok[w] = [f, round(t, 2), round(d + 0.1, 2)]
+        parts += [a, np.zeros(int(sr * 0.7), dtype=np.int16)]; t += d + 0.7
+    wav = HERE / f"_w{f}.wav"
+    with wave.open(str(wav), "wb") as w_:
+        w_.setnchannels(1); w_.setsampwidth(2); w_.setframerate(sr); w_.writeframes(np.concatenate(parts).tobytes())
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-ac", "1", "-b:a", "48k", str(OUT / f"_w{f}.mp3")], check=True)
+    wav.unlink()
 p = ROOT / "index.html"; h = p.read_text(encoding="utf-8")
+h = re.sub(r"const TOK=.*?;/\*TOK\*/", lambda m: "const TOK=" + json.dumps(tok, separators=(",", ":"), ensure_ascii=False) + ";/*TOK*/", h, count=1)
 h2 = re.sub(r"const SPR=.*?;/\*SPR\*/", lambda m: "const SPR=" + json.dumps(spr, separators=(",", ":")) + ";/*SPR*/", h, count=1)
-assert h2 != h; p.write_text(h2, encoding="utf-8"); print(len(spr), "items")
+p.write_text(h2, encoding="utf-8"); print(len(spr), "items", len(tok), "words")
